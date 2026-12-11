@@ -117,3 +117,7 @@
         "<M-down>"  #'drag-stuff-down
         "<M-left>"  #'drag-stuff-left
         "<M-right>" #'drag-stuff-right))
+
+;; Go: go-ts-mode defaults to 8, which Doom copies into tab-width. Show Go's
+;; tab indentation 4 wide (files still use real tabs, as gofmt expects).
+(setq go-ts-mode-indent-offset 4)
