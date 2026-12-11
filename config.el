@@ -49,11 +49,6 @@
 ;; numbers are disabled. For relative line numbers, set this to `relative'.
 (setq display-line-numbers-type 'relative)
 
-;; Slightly larger line numbers (relative to the main font).
-(custom-set-faces!
-  '(line-number :height 1.2)
-  '(line-number-current-line :height 1.2))
-
 ;; If you use `org' and don't want your org files in the default location below,
 ;; change `org-directory'. It must be set before org loads!
 (setq org-directory "~/org/")
@@ -91,8 +86,9 @@
 ;; they are implemented.
 ;;
 ;; Transparency settings
-(set-frame-parameter nil 'alpha-background 95)
-(add-to-list 'default-frame-alist '(alpha-background . 95))
+;; Disabled for snappiness: blending every redraw is costly on pgtk/Wayland.
+;; (set-frame-parameter nil 'alpha-background 95)
+;; (add-to-list 'default-frame-alist '(alpha-background . 95))
 
 ;; Transparency in terminal client
 (defun my/terminal-transparency (&optional frame)
