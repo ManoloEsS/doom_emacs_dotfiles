@@ -1,0 +1,4 @@
+# Written by M-x customize (Doom sets custom-file to $DOOMDIR/custom.el).
+# Ignored so local customizations never make this checkout dirty, which
+# would make `mise bootstrap repos update --skip-dirty` skip it.
+custom.el
