@@ -122,3 +122,24 @@
 ;; Go: go-ts-mode defaults to 8, which Doom copies into tab-width. Show Go's
 ;; tab indentation 4 wide (files still use real tabs, as gofmt expects).
 (setq go-ts-mode-indent-offset 4)
+
+;; Reload buffers when their files change on disk, even while they are
+;; visible (Doom otherwise only reverts on buffer switch or frame focus).
+;; Buffers with unsaved edits are never reverted.
+(global-auto-revert-mode 1)
+(setq auto-revert-verbose nil)
+
+;; Projects: list every repo under ~/Projects/github.com/ManoloEsS in SPC p p,
+;; not only the ones already opened in Emacs. One level deep; repos elsewhere
+;; are added the first time a file in them is opened.
+(setq projectile-project-search-path '(("~/Projects/github.com/ManoloEsS/" . 1)))
+
+;; Neovim habits: new splits open to the right and below (splitright,
+;; splitbelow), and C-h/j/k/l move between windows in normal mode. Help is
+;; still on SPC h.
+(setq evil-split-window-below t
+      evil-vsplit-window-right t)
+(map! :n "C-h" #'evil-window-left
+      :n "C-j" #'evil-window-down
+      :n "C-k" #'evil-window-up
+      :n "C-l" #'evil-window-right)
