@@ -127,7 +127,41 @@
 ;; visible (Doom otherwise only reverts on buffer switch or frame focus).
 ;; Buffers with unsaved edits are never reverted.
 (global-auto-revert-mode 1)
-(setq auto-revert-verbose nil)
+(setq auto-revert-verbose nil
+      ;; Also watch files opened over TRAMP (/ssh:host:...), so a buffer on
+      ;; one PC picks up saves made from the other.
+      auto-revert-remote-files t)
+
+;; Autosave: write every modified file buffer to disk when Emacs loses focus
+;; (you switch to another window) and after 30 s without typing (you walked
+;; away), so whichever PC opens a file next (directly or over TRAMP) gets the
+;; latest text. Autosaves skip format-on-save; :w still formats. A buffer
+;; whose file was changed elsewhere since it was read is left alone, so
+;; Emacs asks before anything is overwritten.
+(defun my/autosave-file-buffers ()
+  (dolist (buf (buffer-list))
+    (with-current-buffer buf
+      (when (and buffer-file-name
+                 (buffer-modified-p)
+                 (not buffer-read-only)
+                 (not (buffer-base-buffer))
+                 (verify-visited-file-modtime buf))
+        (let ((after-save-hook
+               (seq-remove (lambda (fn)
+                             (and (symbolp fn)
+                                  (string-match-p "apheleia" (symbol-name fn))))
+                           after-save-hook))
+              (save-silently t)
+              (inhibit-message t))
+          (with-demoted-errors "Autosave failed: %S"
+            (basic-save-buffer)))))))
+(run-with-idle-timer 30 t #'my/autosave-file-buffers)
+
+(defun my/autosave-on-focus-out ()
+  (unless (seq-some (lambda (frame) (eq (frame-focus-state frame) t))
+                    (frame-list))
+    (my/autosave-file-buffers)))
+(add-function :after after-focus-change-function #'my/autosave-on-focus-out)
 
 ;; Projects: list every repo under ~/Projects/github.com/ManoloEsS in SPC p p,
 ;; not only the ones already opened in Emacs. One level deep; repos elsewhere
