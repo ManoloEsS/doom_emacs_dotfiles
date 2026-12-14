@@ -126,11 +126,44 @@
 ;; Reload buffers when their files change on disk, even while they are
 ;; visible (Doom otherwise only reverts on buffer switch or frame focus).
 ;; Buffers with unsaved edits are never reverted.
+;; Local files are watched through inotify, which costs nothing while idle.
 (global-auto-revert-mode 1)
-(setq auto-revert-verbose nil
-      ;; Also watch files opened over TRAMP (/ssh:host:...), so a buffer on
-      ;; one PC picks up saves made from the other.
-      auto-revert-remote-files t)
+(setq auto-revert-verbose nil)
+
+;; Files opened over TRAMP (/ssh:host:...): auto-revert's own remote polling
+;; stays off (it checks every remote buffer, even while typing). Instead a
+;; remote buffer is checked when you switch to it, when Emacs gains focus,
+;; and, if it is on screen, every 2 s once Emacs has been idle for 1 s, so
+;; edits made on the other PC (e.g. by Claude) show up live.
+(defun my/revert-if-stale-remote (&optional buf)
+  (with-current-buffer (or buf (current-buffer))
+    (when (and buffer-file-name
+               (file-remote-p buffer-file-name)
+               (not (buffer-modified-p))
+               (not (verify-visited-file-modtime))
+               (file-exists-p buffer-file-name))
+      (with-demoted-errors "Reverting remote buffer failed: %S"
+        (revert-buffer :ignore-auto :noconfirm :preserve-modes)))))
+(add-hook 'doom-switch-buffer-hook #'my/revert-if-stale-remote)
+
+(defun my/visible-buffers ()
+  (delete-dups (mapcar #'window-buffer (window-list-1 nil 'nomini 'visible))))
+
+;; Live check of on-screen remote buffers. Skips buffers whose SSH connection
+;; is down (a timer must never reconnect or prompt), and stays silent if
+;; TRAMP is busy; the next tick tries again.
+(defun my/poll-visible-remote-buffers ()
+  (when (and (> (float-time (or (current-idle-time) 0)) 1)
+             (not (active-minibuffer-window)))
+    (dolist (buf (my/visible-buffers))
+      (let ((file (buffer-file-name buf)))
+        (when (and file (file-remote-p file nil t))
+          (condition-case nil
+              (let ((remote-file-name-inhibit-cache t)
+                    (inhibit-message t))
+                (my/revert-if-stale-remote buf))
+            (error nil)))))))
+(run-at-time 2 2 #'my/poll-visible-remote-buffers)
 
 ;; Autosave: write every modified file buffer to disk when Emacs loses focus
 ;; (you switch to another window) and after 30 s without typing (you walked
@@ -157,11 +190,14 @@
             (basic-save-buffer)))))))
 (run-with-idle-timer 30 t #'my/autosave-file-buffers)
 
-(defun my/autosave-on-focus-out ()
-  (unless (seq-some (lambda (frame) (eq (frame-focus-state frame) t))
-                    (frame-list))
+;; Focus out of every Emacs frame: save. Focus back in: refresh visible
+;; remote buffers.
+(defun my/on-focus-change ()
+  (if (seq-some (lambda (frame) (eq (frame-focus-state frame) t))
+                (frame-list))
+      (mapc #'my/revert-if-stale-remote (my/visible-buffers))
     (my/autosave-file-buffers)))
-(add-function :after after-focus-change-function #'my/autosave-on-focus-out)
+(add-function :after after-focus-change-function #'my/on-focus-change)
 
 ;; Projects: list every repo under ~/Projects/github.com/ManoloEsS in SPC p p,
 ;; not only the ones already opened in Emacs. One level deep; repos elsewhere
