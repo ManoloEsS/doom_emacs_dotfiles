@@ -123,6 +123,38 @@
 ;; tab indentation 4 wide (files still use real tabs, as gofmt expects).
 (setq go-ts-mode-indent-offset 4)
 
+;; gopls (through eglot): format with gofumpt (stricter gofmt) and report
+;; staticcheck plus extra analyzers: nil dereferences, unused parameters,
+;; writes and variables. `shadow' is left off: it flags every
+;; `if err := ...' inside a function that already has an err.
+(after! eglot
+  (setq-default eglot-workspace-configuration
+                (plist-put (default-value 'eglot-workspace-configuration)
+                           :gopls '(:gofumpt t
+                                    :staticcheck t
+                                    :analyses (:nilness t
+                                               :unusedparams t
+                                               :unusedwrite t
+                                               :unusedvariable t)))))
+
+;; Go: format on save through gopls, so the gofumpt setting above applies
+;; (Doom's format module, without +lsp, would run plain gofmt). Other
+;; languages keep their formatters.
+(setq-hook! 'go-ts-mode-hook +format-with 'lsp)
+
+;; Go: add missing and drop unused imports on every save, autosaves included.
+;; Quiet when there is nothing to change or gopls isn't attached yet.
+(defun my/go-organize-imports ()
+  (when (and (fboundp 'eglot-managed-p) (eglot-managed-p))
+    (ignore-errors
+      (eglot-code-action-organize-imports (point-min) (point-max)))))
+(add-hook! 'go-ts-mode-hook
+  (add-hook 'before-save-hook #'my/go-organize-imports nil t))
+
+;; YAML: no format on save. prettier would restyle the Ansible playbooks'
+;; quoting and spacing; yaml-language-server still flags broken YAML.
+(setq-hook! '(yaml-mode-hook yaml-ts-mode-hook) +format-inhibit t)
+
 ;; Reload buffers when their files change on disk, even while they are
 ;; visible (Doom otherwise only reverts on buffer switch or frame focus).
 ;; Buffers with unsaved edits are never reverted.
