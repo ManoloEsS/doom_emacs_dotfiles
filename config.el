@@ -245,3 +245,33 @@
       :n "C-j" #'evil-window-down
       :n "C-k" #'evil-window-up
       :n "C-l" #'evil-window-right)
+
+;; Dirvish: `a' adds a file in the directory at point, like the Snacks
+;; explorer in Neovim. End the name with / to make a directory instead.
+;; Missing parent directories are created too (a/b/c.odin works).
+(defun my/dired-create (name)
+  (interactive
+   (list (read-file-name "Create (end with / for a directory): "
+                         (dired-current-directory))))
+  (if (directory-name-p name)
+      (make-directory name t)
+    (make-directory (file-name-directory name) t)
+    (write-region "" nil name nil 'silent nil 'excl))
+  (revert-buffer)
+  (dired-goto-file (directory-file-name (expand-file-name name))))
+
+(map! :after dirvish
+      :map dirvish-mode-map
+      :n "a" #'my/dired-create)
+
+;; SPC e: file explorer (dirvish).
+;;   SPC e e  full-window dirvish in the current file's directory
+;;   SPC e s  toggle the dirvish sidebar at the project root
+(map! :leader
+      (:prefix-map ("e" . "explorer")
+       :desc "Dirvish (full window)" "e" #'dirvish
+       :desc "Dirvish sidebar"       "s" #'dirvish-side))
+
+;; Deleting in dired/dirvish moves files to the system trash instead of
+;; removing them for good.
+(setq delete-by-moving-to-trash t)
