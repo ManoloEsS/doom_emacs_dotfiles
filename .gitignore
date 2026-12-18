@@ -2,3 +2,5 @@
 # Ignored so local customizations never make this checkout dirty, which
 # would make `mise bootstrap repos update --skip-dirty` skip it.
 custom.el
+# Machine-local settings (e.g. my/org-remote-host on the laptop).
+local.el

@@ -49,9 +49,21 @@
 ;; numbers are disabled. For relative line numbers, set this to `relative'.
 (setq display-line-numbers-type 'relative)
 
-;; If you use `org' and don't want your org files in the default location below,
-;; change `org-directory'. It must be set before org loads!
-(setq org-directory "~/org/")
+;; Org notes live in ~/org on the desktop (Tailscale name `casa'). Other
+;; machines open that same folder over TRAMP instead of keeping their own
+;; copy: on the laptop, create $DOOMDIR/local.el (git-ignored) containing
+;;
+;;   (setq my/org-remote-host "casa")
+;;
+;; Without local.el, org-directory is the local ~/org. Must be set before
+;; org loads.
+(defvar my/org-remote-host nil
+  "SSH host whose ~/org/ is used as `org-directory', or nil for local ~/org/.")
+(load! "local" doom-user-dir t)
+(setq org-directory
+      (if my/org-remote-host
+          (format "/ssh:%s:~/org/" my/org-remote-host)
+        "~/org/"))
 
 
 ;; Whenever you reconfigure a package, make sure to wrap your config in an
