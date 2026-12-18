@@ -70,7 +70,15 @@
   (setq org-log-done 'time               ; stamp CLOSED: [date] when a task is done
         org-log-into-drawer t            ; keep state-change notes in a :LOGBOOK: drawer
         org-hide-emphasis-markers t      ; show *bold* as bold, without the stars
-        org-startup-folded 'show2levels)) ; open files showing the top two heading levels
+        org-startup-folded 'show2levels) ; open files showing the top two heading levels
+
+  ;; SPC X d: dev journal, like the old Neovim template. Asks for a topic and
+  ;; files it with a timestamped entry under today's date in journal.org.
+  (add-to-list 'org-capture-templates
+               '("d" "Dev journal" entry
+                 (file+olp+datetree +org-capture-journal-file)
+                 "* %^{Topic}\n** %U %?" :prepend t)
+               t))
 
 (after! org-agenda
   (setq org-agenda-skip-scheduled-if-done t ; hide finished tasks from the agenda
