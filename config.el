@@ -201,6 +201,18 @@
 (after! tramp
   (add-to-list 'tramp-remote-path "/var/home/manoloess/.local/share/mise/shims"))
 
+;; TRAMP over ssh: start remote programs directly ("direct async"). Doom only
+;; does this for scp; dirvish's file preview needs it ("File preview is not
+;; supported in this connection") and it makes remote ripgrep faster. Doom
+;; already turns it back off for eglot/lsp.
+(after! files-x
+  (connection-local-set-profile-variables
+   'remote-direct-async-process
+   '((tramp-direct-async-process . t)))
+  (connection-local-set-profiles
+   '(:application tramp :protocol "ssh")
+   'remote-direct-async-process))
+
 ;; Files opened over TRAMP (/ssh:host:...): auto-revert's own remote polling
 ;; stays off (it checks every remote buffer, even while typing). Instead a
 ;; remote buffer is checked when you switch to it, when Emacs gains focus,
