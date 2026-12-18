@@ -65,6 +65,18 @@
           (format "/ssh:%s:~/org/" my/org-remote-host)
         "~/org/"))
 
+;; Org quality of life.
+(after! org
+  (setq org-log-done 'time               ; stamp CLOSED: [date] when a task is done
+        org-log-into-drawer t            ; keep state-change notes in a :LOGBOOK: drawer
+        org-hide-emphasis-markers t      ; show *bold* as bold, without the stars
+        org-startup-folded 'show2levels)) ; open files showing the top two heading levels
+
+(after! org-agenda
+  (setq org-agenda-skip-scheduled-if-done t ; hide finished tasks from the agenda
+        org-agenda-skip-deadline-if-done t
+        org-agenda-start-with-log-mode t))  ; also list what was done/clocked today
+
 
 ;; Whenever you reconfigure a package, make sure to wrap your config in an
 ;; `with-eval-after-load' block, otherwise Doom's defaults may override your
