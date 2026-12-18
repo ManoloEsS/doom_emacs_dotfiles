@@ -194,6 +194,13 @@
 (global-auto-revert-mode 1)
 (setq auto-revert-verbose nil)
 
+;; TRAMP: also look for programs in mise's shims on the remote host, so
+;; ripgrep (SPC n s, SPC s p) works on the laptop over /ssh:casa:. mise puts
+;; the shims on PATH from ~/.bashrc, which TRAMP's shell never reads, so
+;; `tramp-own-remote-path' would not find them; the path is a remote one.
+(after! tramp
+  (add-to-list 'tramp-remote-path "/var/home/manoloess/.local/share/mise/shims"))
+
 ;; Files opened over TRAMP (/ssh:host:...): auto-revert's own remote polling
 ;; stays off (it checks every remote buffer, even while typing). Instead a
 ;; remote buffer is checked when you switch to it, when Emacs gains focus,
