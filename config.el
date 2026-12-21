@@ -242,6 +242,29 @@ case-insensitive, so \"Odin\" files under an existing \"odin\" heading."
    '(:application tramp :protocol "ssh")
    'remote-direct-async-process))
 
+;; Direct async passes the whole command line to ssh, and TRAMP refuses
+;; commands longer than the remote's PIPE_BUF (4096 bytes) with "Command too
+;; long". Majutsu's `jj log' template is longer than that, so its log stayed
+;; empty over TRAMP. Long commands take TRAMP's normal async path instead,
+;; which sends them through a heredoc and has no such limit.
+(defun my/tramp-direct-async-short-command-p (orig &rest args)
+  (and (apply orig args)
+       (let* ((plist (if (keywordp (car args)) args (car args)))
+              (command (plist-get plist :command)))
+         (< (length (string-join command " ")) 2000))))
+(advice-add 'tramp-direct-async-process-p :around
+            #'my/tramp-direct-async-short-command-p)
+
+;; TRAMP's default remote environment sets LC_CTYPE='' for its own shell. With
+;; direct async it reaches programs such as Ghostel's remote bash literally, so
+;; bash warns "setlocale: LC_CTYPE: cannot change locale". Use a real UTF-8
+;; locale instead (C.UTF-8 exists on every current glibc system).
+(after! tramp
+  (setq tramp-remote-process-environment
+        (cons "LC_CTYPE=C.UTF-8"
+              (seq-remove (lambda (e) (string-prefix-p "LC_CTYPE=" e))
+                          tramp-remote-process-environment))))
+
 ;; Files opened over TRAMP (/ssh:host:...): auto-revert's own remote polling
 ;; stays off (it checks every remote buffer, even while typing). Instead a
 ;; remote buffer is checked when you switch to it, when Emacs gains focus,
