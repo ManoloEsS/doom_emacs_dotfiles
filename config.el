@@ -65,6 +65,33 @@
           (format "/ssh:%s:~/org/" my/org-remote-host)
         "~/org/"))
 
+(defun my/dev-journal-goto-topic ()
+  "Move to a topic heading under today's date in the journal, creating it if needed.
+Prompts for the topic, offering the topics already filed today.  Matching is
+case-insensitive, so \"Odin\" files under an existing \"odin\" heading."
+  (org-datetree-find-date-create (calendar-current-date))
+  (let ((topic-level (org-get-valid-level (org-outline-level) 1))
+        (day-end (save-excursion (org-end-of-subtree t t) (point)))
+        topics)
+    ;; Collect today's topic headings (direct children of the day heading).
+    ;; Skip headings that start with a timestamp: those are plain entries.
+    (save-excursion
+      (while (and (outline-next-heading) (< (point) day-end))
+        (let ((heading (org-get-heading t t t t)))
+          (when (and (= (org-outline-level) topic-level)
+                     (not (string-prefix-p "[" heading)))
+            (push (cons heading (point)) topics)))))
+    (let* ((topic (string-trim
+                   (completing-read "Topic: " (reverse (mapcar #'car topics)))))
+           (match (assoc-string topic topics t)))
+      (if match
+          (goto-char (cdr match))
+        ;; New topic: add it as the last heading of today.
+        (goto-char day-end)
+        (unless (bolp) (insert "\n"))
+        (insert (make-string topic-level ?*) " " topic "\n")
+        (forward-line -1)))))
+
 ;; Org quality of life.
 (after! org
   (setq org-log-done 'time               ; stamp CLOSED: [date] when a task is done
@@ -73,11 +100,13 @@
         org-startup-folded 'show2levels) ; open files showing the top two heading levels
 
   ;; SPC X d: dev journal, like the old Neovim template. Asks for a topic and
-  ;; files it with a timestamped entry under today's date in journal.org.
+  ;; files a timestamped entry under that topic, under today's date in
+  ;; journal.org. Everything is oldest first: new entries go at the end of
+  ;; their topic, new topics at the end of the day, new days at the bottom.
   (add-to-list 'org-capture-templates
                '("d" "Dev journal" entry
-                 (file+olp+datetree +org-capture-journal-file)
-                 "* %^{Topic}\n** %U %?" :prepend t)
+                 (file+function +org-capture-journal-file my/dev-journal-goto-topic)
+                 "* %U %?")
                t))
 
 (after! org-agenda
@@ -287,6 +316,10 @@
 ;; are added the first time a file in them is opened.
 (setq projectile-project-search-path '(("~/Projects/github.com/ManoloEsS/" . 1)))
 
+;; jj (and Majutsu) change files outside Emacs, which a cached file list never
+;; sees, so SPC SPC goes stale. List files fresh each time; fd keeps it fast.
+(setq projectile-enable-caching nil)
+
 ;; Neovim habits: new splits open to the right and below (splitright,
 ;; splitbelow), and C-h/j/k/l move between windows in normal mode. Help is
 ;; still on SPC h.
@@ -326,3 +359,35 @@
 ;; Deleting in dired/dirvish moves files to the system trash instead of
 ;; removing them for good.
 (setq delete-by-moving-to-trash t)
+
+;; Majutsu (jj): open the jj log with SPC g j
+(map! :leader
+      (:prefix "g"
+       :desc "Majutsu (jj)" "j" #'majutsu))
+
+;; Workaround: evil-snipe renamed `turn-off-evil-snipe-mode' and
+;; `turn-off-evil-snipe-override-mode' to `evil-snipe-turn-off-mode' and
+;; `evil-snipe-turn-off-override-mode' without aliases, but Majutsu's Evil
+;; integration still hooks the old names. Remove once Majutsu is updated.
+(after! evil-snipe
+  (unless (fboundp 'turn-off-evil-snipe-mode)
+    (defalias 'turn-off-evil-snipe-mode #'evil-snipe-turn-off-mode))
+  (unless (fboundp 'turn-off-evil-snipe-override-mode)
+    (defalias 'turn-off-evil-snipe-override-mode
+      #'evil-snipe-turn-off-override-mode)))
+
+;; Majutsu: when quitting with q, restore the window layout from before
+;; Majutsu opened, so its split doesn't stay behind showing a duplicate.
+(after! majutsu
+  ;; Open the log full-frame (like Doom's Magit).
+  (setq majutsu-display-buffer-function #'majutsu-display-buffer-fullframe-log-v1
+        majutsu-bury-buffer-function #'majutsu-restore-window-configuration))
+
+;; Majutsu's Evil integration leaves q as plain `quit-window' in the log and
+;; other Majutsu buffers, which skips `majutsu-bury-buffer-function'.
+(map! :after majutsu-mode
+      :map majutsu-mode-map
+      :n "q" #'majutsu-mode-bury-buffer)
+(map! :after majutsu-log
+      :map majutsu-log-mode-map
+      :n "q" #'majutsu-mode-bury-buffer)

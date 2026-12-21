@@ -55,3 +55,6 @@
 ;; Tokyo night theme
 (package! tokyo-night)
 (package! drag-stuff)
+
+;; Majutsu: Magit-style interface for Jujutsu (jj)
+(package! majutsu :recipe (:host github :repo "0WD0/majutsu"))
