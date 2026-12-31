@@ -371,13 +371,107 @@ case-insensitive, so \"Odin\" files under an existing \"odin\" heading."
       :map dirvish-mode-map
       :n "a" #'my/dired-create)
 
-;; SPC e: file explorer (dirvish).
+;; Dirvish for local directories, plain dired for remote ones: over TRAMP,
+;; Dirvish sometimes crashes Emacs. Plain buffers skip Dirvish completely: no
+;; previews, no icons, no background processes. SPC e d (`my/plain-dired')
+;; opens a local directory that way too, and its subdirectories stay plain.
+(defvar-local my/plain-dired-p nil
+  "Non-nil in dired buffers that Dirvish must leave alone.")
+(put 'my/plain-dired-p 'permanent-local t)
+
+(defvar my/plain-dired-force nil
+  "Let-bound to t to make `dired-noselect' skip Dirvish.")
+
+(defun my/plain-dired-wanted-p (dir)
+  "Non-nil if DIR should open in plain dired instead of Dirvish."
+  (or my/plain-dired-force
+      (file-remote-p (or (car-safe dir) dir default-directory))
+      ;; Stay plain below a local plain buffer, but not when going from a
+      ;; remote directory back to a local one.
+      (and my/plain-dired-p (not (file-remote-p default-directory)))))
+
+(defun my/plain-dired-noselect-a (orig dired-fn dir &optional flags &rest args)
+  "Around `dirvish-dired-noselect-a': use DIRED-FN directly for plain dired."
+  (if (not (my/plain-dired-wanted-p dir))
+      (apply orig dired-fn dir flags args)
+    ;; Offer only plain buffers for reuse, never a Dirvish one.
+    (let ((buffer
+           (let ((dired-buffers
+                  (cl-loop for b in (buffer-list)
+                           when (buffer-local-value 'my/plain-dired-p b)
+                           collect (cons (expand-file-name
+                                          (buffer-local-value 'default-directory b))
+                                         b))))
+             (funcall dired-fn dir flags))))
+      (when buffer                      ; nil if `ls' failed
+        (with-current-buffer buffer
+          (setq my/plain-dired-p t)
+          ;; Register it, so copies and renames refresh it too.
+          (unless (rassq buffer dired-buffers)
+            (push (cons (expand-file-name default-directory) buffer)
+                  dired-buffers))))
+      buffer)))
+
+(defun my/plain-dired-skip-a (orig &rest args)
+  "Around advice: do not run ORIG in plain dired buffers."
+  (unless my/plain-dired-p (apply orig args)))
+
+(defun my/plain-dired-find-marked-a (orig &optional noselect)
+  "Around `dirvish-find-marked-files-a', which does nothing without a session."
+  (if (not my/plain-dired-p)
+      (funcall orig noselect)
+    (require 'dired-x)
+    (dired-simultaneous-find-file
+     (dired-get-marked-files nil nil nil nil t) noselect)))
+
+(defun my/plain-dired-open-a (orig &optional path)
+  "Around Dirvish's own commands: open a remote PATH in plain dired instead."
+  (let ((dir (or path default-directory)))
+    (if (file-remote-p dir) (my/plain-dired dir) (funcall orig path))))
+
+(defun my/plain-dired-find-entry-a (orig find-fn entry)
+  "Around `dirvish--find-entry': leave Dirvish when ENTRY is a remote directory."
+  (if (and (file-remote-p entry) (dirvish-curr) (file-directory-p entry))
+      (my/plain-dired entry)
+    (funcall orig find-fn entry)))
+
+(after! dirvish
+  (advice-add 'dirvish--find-entry :around #'my/plain-dired-find-entry-a))
+(advice-add 'dirvish-dired-noselect-a :around #'my/plain-dired-noselect-a)
+(advice-add 'dirvish-find-marked-files-a :around #'my/plain-dired-find-marked-a)
+(dolist (fn '(dirvish dirvish-dwim dirvish-side--new))
+  (advice-add fn :around #'my/plain-dired-open-a))
+(dolist (fn '(dirvish--setup-dired      ; also runs when leaving wdired
+              dirvish-insert-subdir-a
+              dirvish-wdired-enter-a))
+  (advice-add fn :around #'my/plain-dired-skip-a))
+
+(defun my/plain-dired (dir)
+  "Open DIR in plain dired, without Dirvish.
+DIR is the current directory; with a prefix argument, ask for it."
+  (interactive
+   (list (if current-prefix-arg
+             (read-directory-name "Dired (plain): ")
+           default-directory)))
+  (require 'dirvish)
+  (let ((dir (expand-file-name dir))
+        (file buffer-file-name))
+    ;; Dirvish windows are dedicated: close the session before reusing one.
+    (when (dirvish-curr) (dirvish-quit))
+    (let ((my/plain-dired-force t))
+      (dired dir))
+    (when (and file my/plain-dired-p) (dired-goto-file file))))
+
+;; SPC e: file explorer. In remote directories these all open plain dired.
 ;;   SPC e e  full-window dirvish in the current file's directory
 ;;   SPC e s  toggle the dirvish sidebar at the project root
+;;   SPC e d  plain dired in the current file's directory;
+;;            SPC u SPC e d asks for the directory
 (map! :leader
       (:prefix-map ("e" . "explorer")
        :desc "Dirvish (full window)" "e" #'dirvish
-       :desc "Dirvish sidebar"       "s" #'dirvish-side))
+       :desc "Dirvish sidebar"       "s" #'dirvish-side
+       :desc "Dired (plain)"         "d" #'my/plain-dired))
 
 ;; Deleting in dired/dirvish moves files to the system trash instead of
 ;; removing them for good.
