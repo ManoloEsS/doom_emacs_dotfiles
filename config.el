@@ -270,28 +270,41 @@ case-insensitive, so \"Odin\" files under an existing \"odin\" heading."
 ;; remote buffer is checked when you switch to it, when Emacs gains focus,
 ;; and, if it is on screen, every 2 s once Emacs has been idle for 1 s, so
 ;; edits made on the other PC (e.g. by Claude) show up live.
+;; Remote dired buffers get the same treatment: they are re-listed when the
+;; directory's modification time changes (a file created, deleted or renamed).
+;; The check skips TRAMP's file-attribute cache (Doom keeps it for 60 s), or a
+;; listing could stay stale for up to a minute.
 (defun my/revert-if-stale-remote (&optional buf)
   (with-current-buffer (or buf (current-buffer))
-    (when (and buffer-file-name
-               (file-remote-p buffer-file-name)
-               (not (buffer-modified-p))
-               (not (verify-visited-file-modtime))
-               (file-exists-p buffer-file-name))
+    (cond
+     ((and buffer-file-name
+           (file-remote-p buffer-file-name)
+           (not (buffer-modified-p))
+           (not (verify-visited-file-modtime))
+           (file-exists-p buffer-file-name))
       (with-demoted-errors "Reverting remote buffer failed: %S"
-        (revert-buffer :ignore-auto :noconfirm :preserve-modes)))))
+        (revert-buffer :ignore-auto :noconfirm :preserve-modes)))
+     ((and (derived-mode-p 'dired-mode)
+           (file-remote-p default-directory)
+           (let ((remote-file-name-inhibit-cache t))
+             (dired-buffer-stale-p)))
+      (with-demoted-errors "Reverting remote dired buffer failed: %S"
+        (revert-buffer))))))
 (add-hook 'doom-switch-buffer-hook #'my/revert-if-stale-remote)
 
 (defun my/visible-buffers ()
   (delete-dups (mapcar #'window-buffer (window-list-1 nil 'nomini 'visible))))
 
-;; Live check of on-screen remote buffers. Skips buffers whose SSH connection
-;; is down (a timer must never reconnect or prompt), and stays silent if
-;; TRAMP is busy; the next tick tries again.
+;; Live check of on-screen remote buffers (files and dired). Skips buffers
+;; whose SSH connection is down (a timer must never reconnect or prompt), and
+;; stays silent if TRAMP is busy; the next tick tries again.
 (defun my/poll-visible-remote-buffers ()
   (when (and (> (float-time (or (current-idle-time) 0)) 1)
              (not (active-minibuffer-window)))
     (dolist (buf (my/visible-buffers))
-      (let ((file (buffer-file-name buf)))
+      (let ((file (or (buffer-file-name buf)
+                      (with-current-buffer buf
+                        (and (derived-mode-p 'dired-mode) default-directory)))))
         (when (and file (file-remote-p file nil t))
           (condition-case nil
               (let ((remote-file-name-inhibit-cache t)
