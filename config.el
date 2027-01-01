@@ -265,6 +265,14 @@ case-insensitive, so \"Odin\" files under an existing \"odin\" heading."
               (seq-remove (lambda (e) (string-prefix-p "LC_CTYPE=" e))
                           tramp-remote-process-environment))))
 
+;; Format on save for files opened over TRAMP. Apheleia skips remote files by
+;; default (`apheleia-remote-algorithm' is `cancel'), so edits made from the
+;; laptop were saved unformatted. `remote' runs the formatter on the remote
+;; host, in the file's directory, so it finds that project's config (e.g.
+;; odinfmt.json) and the remote's tools (through the mise shims above).
+(after! apheleia
+  (setq apheleia-remote-algorithm 'remote))
+
 ;; Files opened over TRAMP (/ssh:host:...): auto-revert's own remote polling
 ;; stays off (it checks every remote buffer, even while typing). Instead a
 ;; remote buffer is checked when you switch to it, when Emacs gains focus,
