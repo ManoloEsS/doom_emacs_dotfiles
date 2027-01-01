@@ -266,12 +266,22 @@ case-insensitive, so \"Odin\" files under an existing \"odin\" heading."
                           tramp-remote-process-environment))))
 
 ;; Format on save for files opened over TRAMP. Apheleia skips remote files by
-;; default (`apheleia-remote-algorithm' is `cancel'), so edits made from the
-;; laptop were saved unformatted. `remote' runs the formatter on the remote
-;; host, in the file's directory, so it finds that project's config (e.g.
-;; odinfmt.json) and the remote's tools (through the mise shims above).
-(after! apheleia
-  (setq apheleia-remote-algorithm 'remote))
+;; default (`apheleia-remote-algorithm' is `cancel'). Its `remote' option
+;; works but is slow: it blocks Emacs while it copies temp files over and runs
+;; the formatter and `diff' on the remote host, several round trips per save.
+;; Instead, remote buffers managed by eglot format through their language
+;; server (already running on the remote host and reading that project's
+;; config, e.g. odinfmt.json): one request over the open connection. The
+;; `local' setting here only makes Apheleia's own diff step run locally.
+;; Other remote buffers keep the default and are not formatted.
+(defun my/format-remote-with-lsp-h ()
+  (when (and (file-remote-p default-directory)
+             (bound-and-true-p eglot--managed-mode)
+             (eglot-server-capable :documentFormattingProvider)
+             (fboundp '+format-with-lsp-mode))
+    (setq-local apheleia-remote-algorithm 'local)
+    (+format-with-lsp-mode +1)))
+(add-hook 'eglot-managed-mode-hook #'my/format-remote-with-lsp-h)
 
 ;; Files opened over TRAMP (/ssh:host:...): auto-revert's own remote polling
 ;; stays off (it checks every remote buffer, even while typing). Instead a
